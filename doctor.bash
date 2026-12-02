@@ -140,7 +140,7 @@ check_python_module() {
     local install_hint="$3"
 
     if ! have_command "$python_cmd"; then
-        fail "$python_cmd not found. Install Python 3.12 or set PYTHON_CMD."
+        fail "$python_cmd not found. Install Python 3.12 or later (3.14 recommended), or set PYTHON_CMD."
         return
     fi
 
@@ -179,8 +179,6 @@ check_command git "Install Git."
 
 if [ -n "${PYTHON_CMD:-}" ]; then
     :
-elif have_command python3.12; then
-    PYTHON_CMD=python3.12
 elif have_command python3; then
     PYTHON_CMD=python3
 elif have_command python; then
@@ -189,7 +187,7 @@ else
     PYTHON_CMD=python3
 fi
 
-check_python_module "$PYTHON_CMD" hakopy "Install hakoniwa-core-pro with Python 3.12 available, then source /usr/local/hakoniwa/env.bash."
+check_python_module "$PYTHON_CMD" hakopy "Install hakoniwa-core-pro with Python 3.12 or later available, then source /usr/local/hakoniwa/env.bash."
 check_python_package "$PYTHON_CMD" hakoniwa-pdu 1.6.1
 
 if [ -f "$ROOT_DIR/MUJOCO_VERSION.txt" ]; then

@@ -28,7 +28,7 @@
     {
       "name": "camera_reader",
       "activation_timing": "before_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "examples/sensors/color_camera/read_camera.py",
         "--endpoint-config",
@@ -41,7 +41,7 @@
     {
       "name": "gamepad",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_gamepad.py"
       ],

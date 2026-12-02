@@ -227,8 +227,8 @@ For a visual Burger demo, run:
 ```bash
 HAKO_TB3_ENABLE_VIEWER=1 ./src/cmake-build/main_for_sample/tb3/tb3_sim_burger
 /usr/local/hakoniwa/bin/hako-cmd start
-python3.12 python/tb3_lidar_visualizer.py
-python3.12 python/tb3_route_demo.py --pattern figure8 --forward-sec 5.0 --linear-axis 0.6 --yaw-axis 0.85 --hold-sec 6
+python3 python/tb3_lidar_visualizer.py
+python3 python/tb3_route_demo.py --pattern figure8 --forward-sec 5.0 --linear-axis 0.6 --yaw-axis 0.85 --hold-sec 6
 ```
 
 For the MBody-generated TurtleBot3 Waffle runtime demo, use:
@@ -236,7 +236,7 @@ For the MBody-generated TurtleBot3 Waffle runtime demo, use:
 ```bash
 ./src/cmake-build/main_for_sample/tb3/tb3_sim_waffle
 /usr/local/hakoniwa/bin/hako-cmd start
-python3.12 python/tb3_route_demo.py --pattern figure8 --linear-axis 0.6 --yaw-axis 0.7
+python3 python/tb3_route_demo.py --pattern figure8 --linear-axis 0.6 --yaw-axis 0.7
 ```
 
 `tb3_sim_waffle` defaults to `config/assets/tb3-mbody-waffle-asset.json`,
@@ -248,7 +248,7 @@ For the MBody-generated TurtleBot3 Waffle Pi runtime demo, use:
 ```bash
 ./src/cmake-build/main_for_sample/tb3/tb3_sim_waffle_pi
 /usr/local/hakoniwa/bin/hako-cmd start
-python3.12 python/tb3_route_demo.py --pattern figure8 --linear-axis 0.6 --yaw-axis 0.7
+python3 python/tb3_route_demo.py --pattern figure8 --linear-axis 0.6 --yaw-axis 0.7
 ```
 
 `tb3_sim_waffle_pi` defaults to
@@ -369,7 +369,7 @@ part of this runtime dependency.
 ### 3) Install Python runtime packages (required for Python tools)
 
 Python controllers and visualizers under `python/` are intended to run with
-Python 3.12. They use two Python-side Hakoniwa pieces:
+Python 3.12 or later (3.14 recommended). They use two Python-side Hakoniwa pieces:
 
 - `hakopy`: Hakoniwa core Python binding installed by `hakoniwa-core-pro`.
 - `hakoniwa-pdu`: PDU message types, serializers, and `PduManager` installed
@@ -393,34 +393,34 @@ export CMAKE_PREFIX_PATH="${HAKONIWA_HOME}:${CMAKE_PREFIX_PATH:-}"
 export PKG_CONFIG_PATH="${HAKONIWA_HOME}/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 ```
 
-Then use the same Python 3.12 executable for checks, installs, and scripts:
+Then use the same Python 3.12 or later executable for checks, installs, and scripts:
 
 ```bash
-python3.12 -c "import hakopy; print(hakopy)"
-python3.12 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
+python3 -c "import hakopy; print(hakopy)"
+python3 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
 ```
 
-If Python 3.12 is managed by a version manager such as pyenv, use the same
+If Python 3.12 or later is managed by a version manager such as pyenv, use the same
 resolved executable consistently:
 
 ```bash
-PYTHON_CMD="$(command -v python3.12)" ./doctor.bash
-"$(command -v python3.12)" python/tb3_route_demo.py --pattern square
+PYTHON_CMD="$(command -v python3)" ./doctor.bash
+"$(command -v python3)" python/tb3_route_demo.py --pattern square
 ```
 
 Check the installed version:
 
 ```bash
-python3.12 -m pip show hakoniwa-pdu
+python3 -m pip show hakoniwa-pdu
 ```
 
 This is required for commands such as:
 
 ```bash
-python3.12 python/tb3_gamepad.py
-python3.12 python/tb3_route_demo.py --pattern square
-python3.12 -m python.forklift_simple_auto config/forklift-unit-compact.json
-python3.12 python/lidar_visualizer.py
+python3 python/tb3_gamepad.py
+python3 python/tb3_route_demo.py --pattern square
+python3 -m python.forklift_simple_auto config/forklift-unit-compact.json
+python3 python/lidar_visualizer.py
 ```
 
 ### 4) OS notes
@@ -793,40 +793,40 @@ Fix any `FAIL` lines, then run:
 ### Q2. Python tools fail even after installing `hakoniwa-pdu`. Why?
 
 `hakoniwa-pdu` does not provide `hakopy`. `hakopy` is the Python binding built
-and installed by `hakoniwa-core-pro`, and this repository expects Python 3.12
-for Python-side Hakoniwa tools.
+and installed by `hakoniwa-core-pro`. `hakopy` is built for the CPython stable
+ABI and works with Python 3.12 or later.
 
 The most common cause is a Python environment mismatch. These must all refer to
-the same Python 3.12 environment:
+the same Python 3.12 or later environment:
 
 - the Python used when `hakoniwa-core-pro` installed `hakopy`
-- the Python used to run `python3.12 -m pip install hakoniwa-pdu`
+- the Python used to run `python3 -m pip install hakoniwa-pdu`
 - the Python used to run scripts such as `python/tb3_route_demo.py`
 
 First install `hakoniwa-core-pro` following its README, then check that
-`hakopy` is visible to Python 3.12:
+`hakopy` is visible to Python 3.12 or later:
 
 ```bash
 test -f ${HAKONIWA_INSTALL_PREFIX}/env.bash && source ${HAKONIWA_INSTALL_PREFIX}/env.bash
-python3.12 -c "import hakopy; print(hakopy)"
+python3 -c "import hakopy; print(hakopy)"
 ```
 
 Then install `hakoniwa-pdu` into that same Python:
 
 ```bash
-python3.12 -m pip show hakoniwa-pdu
-python3.12 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
+python3 -m pip show hakoniwa-pdu
+python3 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
 ```
 
 If `import hakopy` fails, reinstall or rebuild `hakoniwa-core-pro` with Python
-3.12 available, then re-run the install step. `./doctor.bash` prints the Python
+3.12 or later available, then re-run the install step. `./doctor.bash` prints the Python
 executable it checks.
 
 If you want to check a specific Python environment, pass `PYTHON_CMD`:
 
 ```bash
-PYTHON_CMD=/path/to/python3.12 ./doctor.bash
-/path/to/python3.12 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
+PYTHON_CMD=/path/to/python3 ./doctor.bash
+/path/to/python3 -m pip install --upgrade "hakoniwa-pdu>=1.6.1"
 ```
 
 ### Q3. CMake cannot find `hakoniwa-core-pro` or `hakoniwa-pdu-endpoint`.

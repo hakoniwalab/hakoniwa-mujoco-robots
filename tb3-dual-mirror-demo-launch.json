@@ -60,7 +60,7 @@
     {
       "name": "burger_lidar_visualizer",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/lidar_visualizer.py",
         "config/tb3-dual-pdudef-compact.json",
@@ -87,7 +87,7 @@
     {
       "name": "waffle_lidar_visualizer",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/lidar_visualizer.py",
         "config/tb3-dual-pdudef-compact.json",
@@ -114,7 +114,7 @@
     {
       "name": "burger_route_demo",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_route_demo.py",
         "--config-path",
@@ -152,7 +152,7 @@
     {
       "name": "waffle_route_demo",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_route_demo.py",
         "--config-path",
