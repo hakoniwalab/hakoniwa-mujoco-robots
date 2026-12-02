@@ -177,7 +177,7 @@ WAIT START
 Terminal 2:
 
 ```bash
-/Users/tmori/.pyenv/shims/python3.12 \
+python3 \
   examples/actuators/shadow_hand/send_shadow_hand_targets.py \
   --duration-sec 5
 ```

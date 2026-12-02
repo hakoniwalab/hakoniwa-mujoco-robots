@@ -35,7 +35,7 @@
     {
       "name": "lidar_visualizer",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_lidar_visualizer.py"
       ],
@@ -56,7 +56,7 @@
     {
       "name": "route_demo",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_route_demo.py",
         "--pattern",

@@ -35,7 +35,7 @@
     {
       "name": "lidar_visualizer",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_lidar_visualizer.py"
       ],
@@ -56,7 +56,7 @@
     {
       "name": "obstacle_avoider",
       "activation_timing": "after_start",
-      "command": "${HAKO_PYTHON:-python3.12}",
+      "command": "${HAKO_PYTHON:-python3}",
       "args": [
         "python/tb3_obstacle_avoider.py",
         "--rate-hz",

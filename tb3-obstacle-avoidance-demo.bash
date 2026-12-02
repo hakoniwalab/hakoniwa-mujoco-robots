@@ -11,7 +11,7 @@
 ACTIVATE_MODE=${ACTIVATE_MODE:-"immediate"}
 LAUNCH_FILE=${LAUNCH_FILE:-"tb3-obstacle-avoidance-demo-launch.json"}
 HAKO_TB3_MODEL=${HAKO_TB3_MODEL:-"burger"}
-HAKO_PYTHON=${HAKO_PYTHON:-"python3.12"}
+HAKO_PYTHON=${HAKO_PYTHON:-"python3"}
 
 if [ -z "${HAKO_TB3_SIM:-}" ]; then
     case "${HAKO_TB3_MODEL}" in
