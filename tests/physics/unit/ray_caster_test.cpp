@@ -175,6 +175,71 @@ void MountPoseAndNormalInSensorAxes(const Model& m)
     ExpectNear(Cast(up, 0, 0, -1, 10.0).distance, 1.1, 1e-9, "distance from the raised mount");
 }
 
+// A scan cast in one call (rays sharing an origin go through mj_multiRay) gives,
+// ray by ray, the hit of the same ray cast alone (mj_ray).
+void GroupMatchesSingleRays(const Model& m)
+{
+    // 72 azimuths x 9 elevations (-60..+60 deg): the floor, the wall, the robot's link and
+    // base, the world housing and the sky.
+    std::vector<sa::Ray> rays;
+    for (int e = -4; e <= 4; ++e) {
+        const double el = e * M_PI / 12.0;
+        for (int a = 0; a < 72; ++a) {
+            const double az = a * 2.0 * M_PI / 72.0;
+            sa::Ray ray {};
+            ray.direction = {std::cos(el) * std::cos(az), std::cos(el) * std::sin(az), std::sin(el)};
+            rays.push_back(ray);
+        }
+    }
+    // A second origin in the middle splits the scan into three groups.
+    for (std::size_t i = 300; i < 310; ++i) rays[i].origin = {0.0, 0.0, 0.2};
+
+    for (const char* root : {"", "base"}) {
+        MujocoRayCaster caster(m.model, m.data, Spec(root));
+        std::vector<sa::RayHit> group(rays.size());
+        std::string error;
+        Expect(caster.cast(rays.data(), rays.size(), 10.0, group.data(), error), "group cast: " + error);
+        int hits = 0;
+        int robot_hits = 0;
+        for (std::size_t i = 0; i < rays.size(); ++i) {
+            sa::RayHit alone {};
+            Expect(caster.cast(&rays[i], 1, 10.0, &alone, error), "single cast: " + error);
+            const std::string at = std::string("root '") + root + "' ray " + std::to_string(i);
+            Expect(group[i].hit == alone.hit, at + ": hit or not");
+            if (!alone.hit) continue;
+            ++hits;
+            if (alone.object_id == m.geom("link") || alone.object_id == m.geom("base")) ++robot_hits;
+            Expect(group[i].object_id == alone.object_id, at + ": same geom");
+            ExpectNear(group[i].distance, alone.distance, 1e-9, at + ": distance");
+            ExpectNear(group[i].normal.x, alone.normal.x, 1e-9, at + ": normal x");
+            ExpectNear(group[i].normal.y, alone.normal.y, 1e-9, at + ": normal y");
+            ExpectNear(group[i].normal.z, alone.normal.z, 1e-9, at + ": normal z");
+        }
+        Expect(hits > 300, "most rays hit something");
+        // The scene is seen: the robot only without the root, past it with the root.
+        Expect((robot_hits > 0) == (std::string(root).empty()), "the robot is hit only when not excluded");
+    }
+}
+
+void GroupLeavesTheStack(const Model& m)
+{
+    const auto pstack = m.data->pstack;
+    const auto pbase = m.data->pbase;
+    const std::vector<mjtNum> before(m.data->xpos, m.data->xpos + 3 * m.model->nbody);
+    MujocoRayCaster caster(m.model, m.data, Spec("base"));
+    std::vector<sa::Ray> rays(16);
+    for (std::size_t i = 0; i < rays.size(); ++i) {
+        const double az = i * 2.0 * M_PI / rays.size();
+        rays[i].direction = {std::cos(az), std::sin(az), 0.0};
+    }
+    std::vector<sa::RayHit> hits(rays.size());
+    std::string error;
+    Expect(caster.cast(rays.data(), rays.size(), 10.0, hits.data(), error), "group cast: " + error);
+    Expect(m.data->pstack == pstack && m.data->pbase == pbase, "the borrowed stack is freed");
+    Expect(std::memcmp(before.data(), m.data->xpos, before.size() * sizeof(mjtNum)) == 0,
+        "the group cast does not change the state");
+}
+
 void ReadsOnly(const Model& m)
 {
     const std::vector<mjtNum> before(m.data->xpos, m.data->xpos + 3 * m.model->nbody);
@@ -241,6 +306,8 @@ int main()
         HousingOnWorldStaysExcludedWithRoot(m);
         MountPoseAndNormalInSensorAxes(m);
         ReadsOnly(m);
+        GroupMatchesSingleRays(m);
+        GroupLeavesTheStack(m);
         RejectsUnknownBodies(m);
         WorldFactory();
     } catch (const std::exception& e) {
