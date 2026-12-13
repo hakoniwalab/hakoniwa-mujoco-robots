@@ -211,6 +211,11 @@ does not open a viewer. Two LiDAR plot windows are opened side by side, one for
 each real robot's `laser_scan` PDU. Only one simulator process should own
 Conductor startup.
 
+When an external pacer controls simulation speed, set
+`HAKO_TB3_DISABLE_REALTIME_PACING=1` for the TB3 simulator process to skip its
+local 20 ms wall-clock pacing. Leaving the variable unset preserves the default
+pacing.
+
 Use the manual commands below when debugging each process separately.
 
 ```bash

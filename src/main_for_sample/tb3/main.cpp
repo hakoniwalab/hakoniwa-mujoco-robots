@@ -198,6 +198,7 @@ static int run_manual_timing_control(hakoniwa::pdu::Endpoint& endpoint)
     hako::robots::sensor::OdometryFrame odom_frame {};
     hako::robots::sensor::TfFrame tf_frame {};
 
+    const bool local_pacing = !env_flag_enabled("HAKO_TB3_DISABLE_REALTIME_PACING");
     int step = 0;
     hako::robots::tb3::Tb3Command command {};
 
@@ -271,7 +272,7 @@ static int run_manual_timing_control(hakoniwa::pdu::Endpoint& endpoint)
         }
 
         hako_asset_usleep(delta_time_usec);
-        { // keep real-time pacing at 20ms for each 20ms of simulated time
+        if (local_pacing) { // keep real-time pacing at 20ms for each 20ms of simulated time
             static uint64_t previous_time = 0;
             const uint64_t current_time = static_cast<uint64_t>(hako_asset_simulation_time());
             const uint64_t time_diff = current_time - previous_time;
