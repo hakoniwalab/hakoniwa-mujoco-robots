@@ -21,6 +21,9 @@ namespace
             return std::filesystem::path(env).lexically_normal();
         }
 
+#ifdef HAKO_TB3_INSTALL_ROOT
+        return std::filesystem::path(HAKO_TB3_INSTALL_ROOT);
+#else
         auto path = std::filesystem::current_path().lexically_normal();
         while (!path.empty()) {
             if (std::filesystem::exists(path / "config/assets/tb3-hakoniwa-asset.json")) {
@@ -34,6 +37,7 @@ namespace
         }
 
         return std::filesystem::current_path().lexically_normal();
+#endif
     }
 
     std::string resolve_repo_path(const std::string& path)

@@ -4,14 +4,21 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any, Dict, Mapping
 
 
 DEFAULT_MANIFEST = "hakoniwa-build.yaml"
+RECIPE_SHARE = Path("share/hakoniwa-mujoco-robots")
+RECIPE_INPUTS = {
+    "thirdparty/hakoniwa-pdu-endpoint": "CMakeLists.txt",
+    "thirdparty/nolman": "single_include/nlohmann/json.hpp",
+}
 
 
 class HakoError(RuntimeError):
@@ -179,8 +186,9 @@ def create_parser() -> argparse.ArgumentParser:
         description="OS-independent entry point for Hakoniwa MuJoCo Robots"
     )
     parser.add_argument("--dry-run", action="store_true", help="print the delegated command only")
-    parser.add_argument("command", choices=["doctor", "build"])
+    parser.add_argument("command", choices=["doctor", "configure", "build", "install"])
     parser.add_argument("--build-dir", default=None, help="explicit build directory, relative to cwd; overrides manifest build.dir")
+    parser.add_argument("--install-dir", help="Recipe install prefix (selects the v2 build)")
     parser.add_argument(
         "--config",
         default=None,
@@ -201,11 +209,181 @@ def parse_cli(argv: list[str] | None = None) -> tuple[argparse.Namespace, list[s
     return create_parser().parse_args(own_args), native_args
 
 
+def git_read(root: Path, *args: str) -> str:
+    result = subprocess.run(
+        ["git", "--no-optional-locks", "-C", str(root), *args],
+        capture_output=True, text=True, check=False,
+    )
+    if result.returncode:
+        raise HakoError(result.stderr.strip() or f"git {' '.join(args)} failed in {root}")
+    return result.stdout.strip()
+
+
+def recipe_sources(root: Path) -> dict[str, str]:
+    revisions = {"revision": git_read(root, "rev-parse", "HEAD")}
+    for relative, required_file in RECIPE_INPUTS.items():
+        source = root / relative
+        if not (source / required_file).is_file() or not (source / ".git").exists():
+            raise HakoError(f"materialize the pinned submodule at {source} before configuring")
+        entry = git_read(root, "ls-tree", "HEAD", "--", relative).split()
+        revision = git_read(source, "rev-parse", "HEAD")
+        if entry[:3] != ["160000", "commit", revision]:
+            raise HakoError(f"{source} is not at the submodule revision recorded by this repository")
+        if git_read(source, "status", "--porcelain", "--untracked-files=normal"):
+            raise HakoError(f"{source} has local changes; supply the clean pinned submodule")
+        revisions[relative] = revision
+    return revisions
+
+
+def check_recipe_inputs(root: Path, prefix: Path, sdk: Path | None) -> str:
+    for tool in ("cmake", "git"):
+        if not shutil.which(tool):
+            raise HakoError(f"{tool} was not found on PATH")
+    core_config = prefix / "lib/cmake/hakoniwa-core/hakoniwa-coreConfig.cmake"
+    if not core_config.is_file():
+        raise HakoError(f"install Hakoniwa Core into the Recipe prefix first: {core_config}")
+    version = (root / "MUJOCO_VERSION.txt").read_text(encoding="utf-8").strip()
+    if not version:
+        raise HakoError("MUJOCO_VERSION.txt is empty")
+    if sdk is None:
+        return version
+    header = sdk / "include/mujoco/mujoco.h"
+    if sys.platform == "darwin":
+        library = sdk / "lib/mujoco.framework/Versions/A" / f"libmujoco.{version}.dylib"
+    else:
+        library = sdk / "lib" / f"libmujoco.so.{version}"
+    if not header.is_file() or not library.is_file():
+        raise HakoError(f"MuJoCo {version} SDK not found at {sdk}; expected {header} and {library}. Set MUJOCO_ROOT to the extracted SDK")
+    major, minor, patch = map(int, version.split("."))
+    found = re.search(r"^#\s*define\s+mjVERSION_HEADER\s+(\d+)", header.read_text(encoding="utf-8"), re.M)
+    if not found or int(found[1]) != major * 1000000 + minor * 1000 + patch:
+        raise HakoError(f"MuJoCo headers at {header} do not match {version} in MUJOCO_VERSION.txt")
+    return version
+
+
+def write_recipe_record(path: Path, data: Mapping[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as out:
+        temp = Path(out.name)
+        try:
+            json.dump(data, out, indent=2)
+            out.write("\n")
+            out.close()
+            temp.replace(path)
+        finally:
+            temp.unlink(missing_ok=True)
+
+
+def recipe_main(args: argparse.Namespace, native: list[str], root: Path, manifest: Path) -> int:
+    if sys.platform not in ("darwin", "linux"):
+        raise HakoError("Recipe dependency builds are supported on macOS and Linux only")
+    if not args.build_dir or not args.install_dir:
+        raise HakoError("Recipe dependency operations require --build-dir and --install-dir")
+    build = Path(args.build_dir).expanduser().resolve()
+    prefix = Path(args.install_dir).expanduser().resolve()
+    if build == prefix or root.is_relative_to(build) or root.is_relative_to(prefix):
+        raise HakoError("choose distinct build and install directories outside the source root itself")
+    recipe_prefix = os.environ.get("HAKONIWA_RECIPE_INSTALL")
+    if recipe_prefix and Path(recipe_prefix).expanduser().resolve() != prefix:
+        raise HakoError("--install-dir must match HAKONIWA_RECIPE_INSTALL")
+
+    print(f"Build manifest: {manifest}")
+    print(f"Build directory: {build}")
+    print(f"Install directory: {prefix}")
+    settings = {
+        "source_dir": str(root),
+        "build_dir": str(build),
+        "install_dir": str(prefix),
+        "core_prefix": str(prefix),
+        "manifest": str(manifest.resolve()),
+    }
+    configured = build / "hako-configure.json"
+    built = build / "hako-build.json"
+
+    if args.command in ("doctor", "configure"):
+        if args.command == "doctor" and native:
+            raise HakoError("Recipe doctor does not take native arguments")
+        sdk_env = os.environ.get("MUJOCO_ROOT")
+        sdk = Path(sdk_env).expanduser().resolve() if sdk_env else None
+        if not args.dry_run:
+            version = check_recipe_inputs(root, prefix, sdk)
+            sources = recipe_sources(root)
+            record = settings | {
+                "sources": sources,
+                "mujoco_root": str(sdk) if sdk is not None else None,
+                "mujoco_version": version,
+            }
+        if args.command == "doctor":
+            label = "Recipe prerequisites" if args.dry_run else "Checked Recipe prerequisites"
+            mujoco = f"MuJoCo SDK at {sdk}" if sdk is not None else "MuJoCo SDK managed by CMake"
+            print(f"{label}: CMake, Git, Core at {prefix}, {mujoco}, and pinned Endpoint and nolman")
+            return 0
+        if sdk is None:
+            print("Configure may download the pinned MuJoCo SDK into the build directory (version in MUJOCO_VERSION.txt).")
+        command = [
+            "cmake", *native, "-S", str(root / "src"), "-B", str(build),
+            "-DHAKO_RECIPE_TB3=ON", f"-DCMAKE_INSTALL_PREFIX={prefix}",
+            f"-DHAKONIWA_INSTALL_PREFIX={prefix}", f"-DHAKO_RECIPE_MUJOCO_ROOT={sdk or ''}",
+            "-DCMAKE_BUILD_TYPE=Release",
+            f"-DHAKONIWA_EXTRA_PREFIX_PATH={os.environ.get('HAKONIWA_FOUNDATION_INSTALL', '')}",
+        ]
+        if not args.dry_run:
+            configured.unlink(missing_ok=True)
+            built.unlink(missing_ok=True)
+    else:
+        if not args.dry_run:
+            if not configured.is_file():
+                raise HakoError(f"configuration record missing in {build}; run configure first")
+            record = json.loads(configured.read_text(encoding="utf-8"))
+            for key, value in settings.items():
+                if record.get(key) != value:
+                    raise HakoError(f"{key} differs from configure; run configure again")
+        if args.command == "build":
+            command = ["cmake", "--build", str(build), "--config", "Release", "--parallel", *native]
+            if not args.dry_run:
+                built.unlink(missing_ok=True)
+        else:
+            if any(arg.startswith(("--prefix", "--component", "--config")) for arg in native):
+                raise HakoError("Recipe install uses the configured prefix and installs all Release artifacts")
+            command = ["cmake", "--install", str(build), "--config", "Release", "--prefix", str(prefix), *native]
+            marker = prefix / RECIPE_SHARE / "installed.json"
+            if not args.dry_run:
+                if not built.is_file() or json.loads(built.read_text(encoding="utf-8")) != record:
+                    raise HakoError(f"successful build record missing in {build}; run build first")
+                marker.unlink(missing_ok=True)
+
+    print(">", subprocess.list2cmdline(command), flush=True)
+    if args.dry_run:
+        return 0
+    env = dict(os.environ)
+    for key in ("DESTDIR", "CMAKE_INSTALL_MODE"):
+        env.pop(key, None)
+    completed = subprocess.run(command, cwd=root, env=env, check=False)
+    if completed.returncode:
+        return completed.returncode
+    if args.command == "configure":
+        write_recipe_record(configured, record)
+    elif args.command == "build":
+        write_recipe_record(built, record)
+    else:
+        write_recipe_record(marker, {
+            "revision": record["sources"]["revision"], "core_prefix": record["core_prefix"],
+            "endpoint_revision": record["sources"]["thirdparty/hakoniwa-pdu-endpoint"],
+            "mujoco_version": record["mujoco_version"],
+        })
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args, native_args = parse_cli(argv)
     root = _repo_root()
     manifest = resolve_manifest_path(args.config, root)
     cfg = resolve_config(load_simple_yaml(manifest))
+    if args.install_dir is not None or args.command in ("configure", "install"):
+        try:
+            return recipe_main(args, native_args, root, manifest)
+        except (OSError, ValueError) as exc:
+            raise HakoError(str(exc)) from exc
     build_dir = cfg["build"]["dir"]
 
     command, env = resolve_command(

@@ -475,6 +475,51 @@ protocol 'shm' requested but Hakoniwa core support is disabled
 The same Core-enabled Endpoint contract is used by the other Hakoniwa SHM
 examples in this repository.
 
+## Building as a Recipe dependency (hako_cli v2)
+
+On macOS or Linux, use Python 3.12 or later with the Recipe build directory and
+shared install prefix. The caller installs Hakoniwa Core into that prefix first
+and materializes the pinned `thirdparty/hakoniwa-pdu-endpoint` and
+`thirdparty/nolman` submodules. The build uses CMake, a C++20 compiler, Boost,
+OpenGL, and GLFW. `HAKONIWA_FOUNDATION_INSTALL` adds a CMake package search prefix.
+
+By default, `configure` uses the same MuJoCo download as the standalone build.
+It fetches the version pinned in `MUJOCO_VERSION.txt` into `$build_dir/_deps`
+as needed, using the Linux tarball or macOS disk image. For an offline
+configure, set `MUJOCO_ROOT` to a local SDK for that version. The SDK must
+contain `include/mujoco/mujoco.h` and `lib/libmujoco.so.<version>` on Linux,
+or `include/mujoco/mujoco.h` and
+`lib/mujoco.framework/Versions/A/libmujoco.<version>.dylib` on macOS.
+For an offline macOS SDK distributed as a framework, expose its
+`Versions/A/Headers` as `include/mujoco` and place the framework under
+`lib/` inside the SDK root.
+
+```bash
+for phase in doctor configure build install; do
+  python3.12 tools/hako.py "$phase" --build-dir "$build_dir" --install-dir "$prefix" || break
+done
+```
+
+Use the same paths for every phase. When set, `HAKONIWA_RECIPE_INSTALL` must
+match `$prefix`. `doctor` checks the local inputs and `configure` resolves the
+CMake packages. Use `--config` to select a build manifest. The CLI build directory
+takes precedence over `build.dir`. Arguments after `--` go to CMake for the
+selected build phase, for example `configure … -- -G Ninja`.
+`--dry-run` prints the phase plan without running it.
+
+The build compiles Endpoint's Core callback variant against Recipe Core and
+links it into `tb3_sim`. Installation writes `bin/tb3_sim`, the Endpoint static
+libraries, headers and CMake package, the MuJoCo runtime under
+`lib/hakoniwa-mujoco-robots/`, and the TB3 world and configs under
+`share/hakoniwa-mujoco-robots/`. That directory also contains `installed.json`
+with the source revisions and Core prefix. Run `$prefix/bin/tb3_sim` from any
+working directory. It defaults to that prefix's TB3 manifest. Use
+`HAKO_TB3_MANIFEST_PATH` to supply a Recipe-specific manifest. For a headless
+run, omit `color_camera` in that manifest and set `HAKO_TB3_DISABLE_VIEWER=1`.
+
+`doctor` and `build` without `--install-dir` use the legacy Bash or PowerShell
+workflow.
+
 ## Environment Diagnostics
 
 Run this before `./build.bash` when setting up a new machine:
