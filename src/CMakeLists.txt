@@ -225,12 +225,13 @@ if(USE_MUJOCO)
         endif()
     elseif(CMAKE_SYSTEM_NAME STREQUAL "Darwin")
         # macOS releases are published as DMG, so we download and copy include/lib.
-        set(MUJOCO_PACKAGE_PATH "mujoco-${MUJOCO_VERSION}-macos-universal2.dmg")
+        # Since 4.2.0 the macOS release is for Apple Silicon only (macos-arm64; it was macos-universal2).
+        set(MUJOCO_PACKAGE_PATH "mujoco-${MUJOCO_VERSION}-macos-arm64.dmg")
         set(MUJOCO_PACKAGE_URL_VTAG "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_RELEASE_TAG}/${MUJOCO_PACKAGE_PATH}")
         set(MUJOCO_PACKAGE_URL_PLAIN "https://github.com/google-deepmind/mujoco/releases/download/${MUJOCO_VERSION}/${MUJOCO_PACKAGE_PATH}")
         message(STATUS "Attempting to download MuJoCo package: ${MUJOCO_PACKAGE_URL_VTAG}")
 
-        set(MUJOCO_DMG_PATH "${CMAKE_BINARY_DIR}/_deps/mujoco-${MUJOCO_VERSION}-macos-universal2.dmg")
+        set(MUJOCO_DMG_PATH "${CMAKE_BINARY_DIR}/_deps/${MUJOCO_PACKAGE_PATH}")
         set(MUJOCO_MOUNT_DIR "${CMAKE_BINARY_DIR}/_deps/mujoco_mount")
         set(MUJOCO_SOURCE_ROOT_DIR "${CMAKE_BINARY_DIR}/_deps/mujoco_precompiled-src")
         set(MUJOCO_SOURCE_DIR "${MUJOCO_SOURCE_ROOT_DIR}/include")
