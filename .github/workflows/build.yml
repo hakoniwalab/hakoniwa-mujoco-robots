@@ -33,12 +33,32 @@ jobs:
           sudo apt-get install -y \
             libglfw3-dev \
             libboost-all-dev \
-            ninja-build
+            ninja-build ccache
 
       - name: Install dependencies (macOS)
         if: runner.os == 'macOS'
         run: |
-          brew install glfw boost ninja
+          brew install glfw boost ninja ccache
+
+      - name: Restore compiler cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-v1-${{ runner.os }}-${{ runner.arch }}-ninja-${{ github.sha }}
+          restore-keys: |
+            ccache-v1-${{ runner.os }}-${{ runner.arch }}-ninja-
+
+      - name: Enable ccache for CMake
+        shell: bash
+        run: |
+          {
+            echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+            echo "CCACHE_MAXSIZE=256M"
+            echo "CCACHE_COMPILERCHECK=content"
+            echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          } >> "$GITHUB_ENV"
+          CCACHE_DIR="$RUNNER_TEMP/ccache" ccache --zero-stats
 
       - name: Build through hako.py
         shell: bash
@@ -92,6 +112,11 @@ jobs:
             -o -name "*.dylib" \
           \) | sort || true
 
+      - name: Show compiler cache statistics
+        if: always() && env.CCACHE_DIR != ''
+        shell: bash
+        run: ccache --show-stats
+
   build-windows:
     name: Build (windows-latest)
     runs-on: windows-latest
@@ -110,12 +135,28 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Bootstrap vcpkg
+      - name: Prepare the vcpkg binary cache
         shell: pwsh
         run: |
-          git clone https://github.com/microsoft/vcpkg.git $env:RUNNER_TEMP\vcpkg
-          & "$env:RUNNER_TEMP\vcpkg\bootstrap-vcpkg.bat"
-          & "$env:RUNNER_TEMP\vcpkg\vcpkg.exe" install `
+          $cache = Join-Path $env:RUNNER_TEMP "vcpkg-cache"
+          New-Item -ItemType Directory -Force -Path $cache | Out-Null
+          "VCPKG_DEFAULT_BINARY_CACHE=$cache" >> $env:GITHUB_ENV
+          "VCPKG_ROOT=$env:VCPKG_INSTALLATION_ROOT" >> $env:GITHUB_ENV
+          "RUNNER_IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
+
+      # vcpkg install still checks package ABIs and builds any missing ports.
+      - name: Restore vcpkg binaries
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-x64-windows-v1-glfw-boost-${{ env.RUNNER_IMAGE_VERSION }}
+          restore-keys: |
+            vcpkg-x64-windows-v1-glfw-boost-
+
+      - name: Install vcpkg dependencies
+        shell: pwsh
+        run: |
+          & "$env:VCPKG_INSTALLATION_ROOT\vcpkg.exe" install `
             glfw3:x64-windows `
             boost-asio:x64-windows `
             boost-beast:x64-windows
@@ -123,7 +164,11 @@ jobs:
       - name: Setup Ninja
         shell: pwsh
         run: |
-          choco install ninja -y
+          if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
+            choco install ninja -y
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          ninja --version
 
       - name: Build through hako.py
         shell: pwsh
@@ -133,8 +178,8 @@ jobs:
             -Generator Ninja `
             -UseThirdpartyHakoniwa `
             -DisableThirdpartyEndpointBenchmarks `
-            -ExtraPrefixPaths "$env:RUNNER_TEMP\vcpkg\installed\x64-windows" `
-            -ToolchainFile "$env:RUNNER_TEMP\vcpkg\scripts\buildsystems\vcpkg.cmake" `
+            -ExtraPrefixPaths "$env:VCPKG_INSTALLATION_ROOT\installed\x64-windows" `
+            -ToolchainFile "$env:VCPKG_INSTALLATION_ROOT\scripts\buildsystems\vcpkg.cmake" `
             "-DHAKONIWA_ASSETS_LIBRARY=assets" `
             "-DHAKONIWA_CONDUCTOR_LIBRARY=conductor"
 
