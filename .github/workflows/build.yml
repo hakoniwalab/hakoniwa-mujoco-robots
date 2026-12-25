@@ -26,6 +26,10 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Test macOS retry decisions
+        if: runner.os == 'Linux'
+        run: python3 -m unittest tools/test_retry_macos.py -v
+
       - name: Install dependencies (Ubuntu)
         if: runner.os == 'Linux'
         run: |
