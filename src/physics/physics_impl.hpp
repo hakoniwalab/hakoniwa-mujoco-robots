@@ -20,7 +20,7 @@
 #endif
 #if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
 // Use the same renderer flags in every source that includes this header.
-#include "physics/offscreen_image_renderer.hpp"
+#include "offscreen_image_renderer.hpp"
 #endif
 
 #include <algorithm>
