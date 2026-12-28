@@ -89,6 +89,14 @@ namespace hako::robots::physics
          * renderer must not be used after that.
          */
         virtual std::shared_ptr<hakoniwa::sensor_adapter::IImageRenderer> createImageRenderer() { return nullptr; }
+        /**
+         * All cameras of this world share one offscreen renderer. Each call
+         * draws on the caller's thread without a display or render server.
+         * The caller must keep the world state fixed during the call. Returns
+         * nullptr when unavailable. Do not use the renderer after the world
+         * is destroyed or loads another model.
+         */
+        virtual std::shared_ptr<hakoniwa::sensor_adapter::IImageRenderer> createOffscreenImageRenderer() { return nullptr; }
     };
 
 }

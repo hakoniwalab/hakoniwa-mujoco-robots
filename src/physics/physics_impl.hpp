@@ -18,6 +18,10 @@
 #include "physics/mujoco_frame_drawer.hpp"
 #include "physics/render_server.hpp"
 #endif
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+// Use the same renderer flags in every source that includes this header.
+#include "offscreen_image_renderer.hpp"
+#endif
 
 #include <algorithm>
 #include <array>
@@ -179,6 +183,11 @@ namespace impl {
     class WorldImpl : public IWorld
     {
     private:
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+        std::mutex offscreen_mutex_;
+        std::shared_ptr<OffscreenImageRenderer> offscreen_renderer_;
+#endif
+
         static std::string ModelExtension(const std::string& model_file)
         {
             std::string extension = std::filesystem::path(model_file).extension().string();
@@ -226,6 +235,10 @@ namespace impl {
                 throw std::runtime_error("MuJoCo data allocation failed: " + model_file);
             }
 
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+            std::lock_guard<std::mutex> lock(offscreen_mutex_);
+            offscreen_renderer_.reset();
+#endif
             if (data != nullptr) {
                 mj_deleteData(data);
             }
@@ -266,6 +279,15 @@ namespace impl {
             auto& server = RenderServer::instance();
             server.set_drawer_factory(&MujocoFrameDrawer::create);
             return std::make_shared<RenderServerClient>(model, data, server, std::chrono::seconds(10));
+        }
+#endif
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+        std::shared_ptr<hakoniwa::sensor_adapter::IImageRenderer> createOffscreenImageRenderer() override {
+            std::lock_guard<std::mutex> lock(offscreen_mutex_);
+            if (!offscreen_renderer_) {
+                offscreen_renderer_ = std::make_shared<OffscreenImageRenderer>(model, data);
+            }
+            return offscreen_renderer_;
         }
 #endif
         

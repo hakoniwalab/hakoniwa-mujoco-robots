@@ -1,13 +1,16 @@
 #pragma once
 
-// MuJoCo frame drawer for the render server: MuJoCo's built-in OpenGL renderer
-// drawn offscreen at each request's pose and intrinsics, through a hidden GLFW
-// window's context. Create and use it only on the server thread (on macOS, the
-// main thread). Ported from a tested renderer; the drawing is unchanged.
-
+// Draw each request at its pose and intrinsics using the supplied OpenGL context.
+#include "physics/render_context.hpp"
 #include "physics/render_server.hpp"
 
-#include <GLFW/glfw3.h>
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+#include "physics/offscreen_render_context.hpp"
+#endif
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_IMAGE_RENDERER)
+#include "physics/glfw_render_context.hpp"
+#endif
+
 #include <mujoco/mujoco.h>
 
 #include <algorithm>
@@ -16,8 +19,8 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
-#include <mutex>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace hako::robots::physics::impl
@@ -25,77 +28,6 @@ namespace hako::robots::physics::impl
 
 namespace frame_drawer_detail
 {
-
-// GLFW is initialised once per process and terminated with its last user, unless
-// the host had initialised it already (a viewer in the same process owns it then).
-inline std::mutex& glfw_mutex()
-{
-    static std::mutex mutex;
-    return mutex;
-}
-
-inline int& glfw_users()
-{
-    static int users = 0;
-    return users;
-}
-
-inline bool& glfw_owned()
-{
-    static bool owned = false;
-    return owned;
-}
-
-inline bool acquire_glfw()
-{
-    std::lock_guard<std::mutex> lock(glfw_mutex());
-    if (glfw_users() == 0) {
-        glfwGetError(nullptr);
-        glfwGetTime();
-        const bool initialised = glfwGetError(nullptr) != GLFW_NOT_INITIALIZED;
-        if (!initialised && !glfwInit()) {
-            return false;
-        }
-        glfw_owned() = !initialised;
-    }
-    ++glfw_users();
-    return true;
-}
-
-inline void release_glfw()
-{
-    std::lock_guard<std::mutex> lock(glfw_mutex());
-    --glfw_users();
-    if (glfw_users() == 0 && glfw_owned()) {
-        glfwTerminate();
-    }
-}
-
-// The caller's current OpenGL context is restored (for example the viewer's).
-class CurrentContextRestorer
-{
-public:
-    CurrentContextRestorer()
-        : previous_(glfwGetCurrentContext())
-    {
-    }
-    ~CurrentContextRestorer()
-    {
-        glfwMakeContextCurrent(previous_);
-    }
-    void forget(GLFWwindow* window)
-    {
-        if (previous_ == window) {
-            previous_ = nullptr;
-        }
-    }
-    CurrentContextRestorer(const CurrentContextRestorer&) = delete;
-    CurrentContextRestorer& operator=(const CurrentContextRestorer&) = delete;
-
-private:
-    GLFWwindow* previous_;
-};
-
 inline bool positive_finite(double value)
 {
     return std::isfinite(value) && value > 0.0;
@@ -106,47 +38,52 @@ inline bool positive_finite(double value)
 class MujocoFrameDrawer final : public IFrameDrawer
 {
 public:
-    MujocoFrameDrawer() = default;
+    explicit MujocoFrameDrawer(std::unique_ptr<IRenderContext> context)
+        : context_(std::move(context))
+    {
+    }
     MujocoFrameDrawer(const MujocoFrameDrawer&) = delete;
     MujocoFrameDrawer& operator=(const MujocoFrameDrawer&) = delete;
 
     ~MujocoFrameDrawer() override
     {
-        using frame_drawer_detail::CurrentContextRestorer;
-        if (window_ == nullptr) {
+        if (!scene_made_) {
             return;
         }
-        CurrentContextRestorer restore;
-        restore.forget(window_);
-        glfwMakeContextCurrent(window_);
-        if (depth_context_made_) {
-            mjr_freeContext(&depth_context_);
-        }
-        if (scene_made_) {
+        std::string error;
+        RenderContextGuard current(*context_, error);
+        if (current) {
+            if (depth_context_made_) {
+                mjr_freeContext(&depth_context_);
+            }
             mjr_freeContext(&color_context_);
-            mjv_freeScene(&scene_);
         }
-        glfwDestroyWindow(window_);
-        frame_drawer_detail::release_glfw();
+        mjv_freeScene(&scene_);
     }
 
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_IMAGE_RENDERER)
     /// The factory the render server uses by default.
     static std::unique_ptr<IFrameDrawer> create(const mjModel* model, mjData* data, std::string& error)
     {
-        auto drawer = std::make_unique<MujocoFrameDrawer>();
+        auto drawer = std::make_unique<MujocoFrameDrawer>(std::make_unique<GlfwRenderContext>());
         if (!drawer->open(model, data, error)) {
             return nullptr;
         }
         return drawer;
     }
+#endif
 
     bool draw(const hakoniwa::sensor_adapter::RenderRequest* requests, std::size_t count,
               hakoniwa::sensor_adapter::RenderStatus* statuses) override
     {
         namespace sa = hakoniwa::sensor_adapter;
         bool all_ok = true;
-        frame_drawer_detail::CurrentContextRestorer restore;
-        glfwMakeContextCurrent(window_);
+        std::string error;
+        RenderContextGuard current(*context_, error);
+        if (!current) {
+            fail_render_requests(requests, count, statuses, error);
+            return false;
+        }
         for (std::size_t i = 0; i < count; ++i) {
             const auto& request = requests[i];
             auto& status = statuses[i];
@@ -203,7 +140,6 @@ public:
         return all_ok;
     }
 
-private:
     bool open(const mjModel* model, mjData* data, std::string& error)
     {
         if (model == nullptr || data == nullptr) {
@@ -212,29 +148,21 @@ private:
         }
         model_ = model;
         data_ = data;
-        if (!frame_drawer_detail::acquire_glfw()) {
-            error = "GLFW could not be initialised (no display?)";
+        if (!context_->open(error)) {
             return false;
         }
-        frame_drawer_detail::CurrentContextRestorer restore;
-        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-        window_ = glfwCreateWindow(1, 1, "hakoniwa-render-server", nullptr, nullptr);
-        // The hint must not leak into the host's windows.
-        glfwDefaultWindowHints();
-        if (window_ == nullptr) {
-            frame_drawer_detail::release_glfw();
-            error = "could not create a hidden OpenGL window for offscreen rendering";
+        RenderContextGuard current(*context_, error);
+        if (!current) {
             return false;
         }
-        glfwMakeContextCurrent(window_);
         mjv_defaultScene(&scene_);
         mjv_defaultOption(&option_);
         mjv_defaultCamera(&camera_);
         mjr_defaultContext(&color_context_);
         mjr_defaultContext(&depth_context_);
         mjv_makeScene(model_, &scene_, 10000);
-        mjr_makeContext(model_, &color_context_, mjFONTSCALE_100);
         scene_made_ = true;
+        mjr_makeContext(model_, &color_context_, mjFONTSCALE_100);
         // The same model with offscreen multisampling off (a shallow copy used only
         // here): a resolved multisampled depth is shifted by a fraction of a pixel.
         mjModel no_msaa = *model_;
@@ -249,6 +177,7 @@ private:
         return true;
     }
 
+private:
     bool validate(const hakoniwa::sensor_adapter::RenderRequest& request, std::string& error) const
     {
         namespace sa = hakoniwa::sensor_adapter;
@@ -375,7 +304,7 @@ private:
 
     const mjModel* model_ {nullptr};
     mjData* data_ {nullptr};
-    GLFWwindow* window_ {nullptr};
+    std::unique_ptr<IRenderContext> context_;
     bool scene_made_ {false};
     bool depth_context_made_ {false};
     mjvScene scene_ {};

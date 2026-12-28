@@ -476,8 +476,38 @@ endif()
 add_subdirectory(sensors)
 
 option(HAKO_BUILD_PHYSICS_TESTS "Build shared MuJoCo physics tests" OFF)
+option(HAKO_BUILD_OFFSCREEN_RENDERER_TEST "Build the windowless camera renderer test" OFF)
 set(HAKO_SENSOR_ADAPTER_INCLUDE_DIR "" CACHE PATH
-    "hakoniwa-sensor-adapter include directory (enables the ray caster test)")
+    "hakoniwa-sensor-adapter include directory for physics tests")
+
+if(HAKO_BUILD_OFFSCREEN_RENDERER_TEST AND NOT WIN32)
+    if(NOT HAKO_SENSOR_ADAPTER_INCLUDE_DIR)
+        message(FATAL_ERROR "HAKO_BUILD_OFFSCREEN_RENDERER_TEST requires HAKO_SENSOR_ADAPTER_INCLUDE_DIR")
+    endif()
+    if(APPLE)
+        set(_hako_offscreen_gl "-framework OpenGL")
+    elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        find_package(OpenGL REQUIRED COMPONENTS EGL)
+        set(_hako_offscreen_gl OpenGL::EGL)
+    else()
+        message(FATAL_ERROR "Offscreen rendering requires macOS or Linux")
+    endif()
+    find_package(Threads REQUIRED)
+    add_executable(
+        offscreen_renderer_test
+        ${PROJECT_ROOT_DIR}/tests/physics/unit/offscreen_renderer_test.cpp
+    )
+    target_compile_features(offscreen_renderer_test PRIVATE cxx_std_20)
+    target_compile_definitions(offscreen_renderer_test PRIVATE HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+    hako_configure_target_warnings(offscreen_renderer_test)
+    target_include_directories(offscreen_renderer_test PRIVATE ${PROJECT_ROOT_DIR}/src ${PROJECT_ROOT_DIR}/include)
+    target_include_directories(offscreen_renderer_test SYSTEM PRIVATE
+        ${MUJOCO_SOURCE_DIR}
+        ${PROJECT_ROOT_DIR}/thirdparty/nolman/single_include
+        ${HAKO_SENSOR_ADAPTER_INCLUDE_DIR})
+    target_link_libraries(offscreen_renderer_test PRIVATE ${LIBMUJOCO} Threads::Threads ${_hako_offscreen_gl})
+endif()
+
 if(HAKO_BUILD_PHYSICS_TESTS)
     add_executable(
         world_model_loader_test
@@ -538,7 +568,7 @@ if(HAKO_BUILD_PHYSICS_TESTS)
         list(APPEND _hako_physics_unit_test_commands COMMAND $<TARGET_FILE:render_server_test>)
 
         # Render server with MuJoCo's OpenGL renderer (needs a display).
-        if(TARGET mujoco-common)
+        if(TARGET mujoco-common AND USE_VIEWER)
             add_executable(
                 render_drawer_test
                 ${PROJECT_ROOT_DIR}/tests/physics/unit/render_drawer_test.cpp
@@ -552,9 +582,17 @@ if(HAKO_BUILD_PHYSICS_TESTS)
                 ${PROJECT_ROOT_DIR}/thirdparty/nolman/single_include
                 ${HAKO_SENSOR_ADAPTER_INCLUDE_DIR})
             target_link_libraries(render_drawer_test PRIVATE mujoco-common ${LIBMUJOCO} Threads::Threads)
+            if(TARGET offscreen_renderer_test)
+                target_compile_definitions(render_drawer_test PRIVATE HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+                target_link_libraries(render_drawer_test PRIVATE ${_hako_offscreen_gl})
+            endif()
             hako_configure_windows_runtime(render_drawer_test)
             list(APPEND _hako_physics_unit_tests render_drawer_test)
             list(APPEND _hako_physics_unit_test_commands COMMAND $<TARGET_FILE:render_drawer_test>)
+        endif()
+        if(TARGET offscreen_renderer_test)
+            list(APPEND _hako_physics_unit_tests offscreen_renderer_test)
+            list(APPEND _hako_physics_unit_test_commands COMMAND $<TARGET_FILE:offscreen_renderer_test>)
         endif()
     endif()
 
