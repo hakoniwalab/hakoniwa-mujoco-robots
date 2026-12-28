@@ -717,6 +717,12 @@ program. Link the OpenGL framework on macOS or `OpenGL::EGL` on Linux. On Ubuntu
 install `libegl1` and `libegl-dev`, plus `libgl1-mesa-dri` without a graphics card.
 Windows is outside the scope of this path.
 
+A program with its own `mjModel` and `mjData` can call
+`create_offscreen_renderer()` from `include/physics/offscreen_image_renderer.hpp`
+without a physics world. Set `HAKONIWA_SENSOR_ADAPTER_ROOT` to a
+hakoniwa-sensor-adapter checkout, define a `mujoco::mujoco` target, add
+`src/physics` with `add_subdirectory()` and link `hako-offscreen-renderer`.
+
 Set `HAKO_BUILD_OFFSCREEN_RENDERER_TEST=ON` and `HAKO_SENSOR_ADAPTER_INCLUDE_DIR`
 to build `offscreen_renderer_test`. Compare image bytes only on the same OS and driver.
 
