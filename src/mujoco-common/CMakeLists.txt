@@ -30,3 +30,8 @@ endif()
 
 add_executable(hakoniwa-robot-window robot_window.cpp)
 target_link_libraries(hakoniwa-robot-window PRIVATE hako-pdu-positions)
+
+if(HAKO_BUILD_PHYSICS_TESTS)
+    add_executable(pdu_positions_test ${robots_include}/../tests/physics/unit/pdu_positions_test.cpp)
+    target_link_libraries(pdu_positions_test PRIVATE hako-pdu-positions)
+endif()

@@ -573,6 +573,11 @@ if(HAKO_BUILD_PHYSICS_TESTS)
         endif()
     endif()
 
+    if(TARGET pdu_positions_test)
+        list(APPEND _hako_physics_unit_tests pdu_positions_test)
+        list(APPEND _hako_physics_unit_test_commands COMMAND $<TARGET_FILE:pdu_positions_test>)
+    endif()
+
     add_custom_target(
         physics_unit_tests
         DEPENDS ${_hako_physics_unit_tests}

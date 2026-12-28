@@ -660,6 +660,10 @@ for an unused group.
 }
 ```
 
+All four keys are required and other keys are rejected. With
+`-DHAKO_BUILD_PHYSICS_TESTS=ON` the build adds `pdu_positions_test`, which sends
+PDUs over local UDP and needs no display.
+
 ## TurtleBot3 2D LiDAR
 
 The TurtleBot3 Burger sample includes a MuJoCo-based 2D LiDAR implementation.
