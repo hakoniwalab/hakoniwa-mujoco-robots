@@ -704,6 +704,22 @@ Camera / depth / RGBD sensor components are available under `include/sensors/cam
 - Render smoke tests live under `tests/sensors/camera/smoke/` and require MuJoCo + OpenGL, so they are intended for local/manual runs or dedicated CI.
 - It is still not claimed to be fully validated for arbitrary scenes such as oblique geometry, extreme camera setups, or alternative depth-map conventions.
 
+### Camera rendering through a physics world
+
+The default `createImageRenderer()` path uses the render server and a hidden GLFW
+window. Enable it with `HAKO_MUJOCO_ROBOTS_ENABLE_IMAGE_RENDERER` and run the
+server on the main thread on macOS. It needs a display.
+
+For windowless rendering, define `HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER`
+and call `createOffscreenImageRenderer()`. It draws on the calling thread without
+a display or server. Either flag or both can be defined consistently across the
+program. Link the OpenGL framework on macOS or `OpenGL::EGL` on Linux. On Ubuntu
+install `libegl1` and `libegl-dev`, plus `libgl1-mesa-dri` without a graphics card.
+Windows is outside the scope of this path.
+
+Set `HAKO_BUILD_OFFSCREEN_RENDERER_TEST=ON` and `HAKO_SENSOR_ADAPTER_INCLUDE_DIR`
+to build `offscreen_renderer_test`. Compare image bytes only on the same OS and driver.
+
 ## Sensor Components And Examples
 
 Reusable sensor components live under `src/sensors/`, with JSON profiles under `config/sensors/` and schemas under `config/sensors/schema/`.

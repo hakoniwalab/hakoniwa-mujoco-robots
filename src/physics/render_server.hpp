@@ -33,7 +33,22 @@
 namespace hako::robots::physics::impl
 {
 
-/// Draws requests into the caller's buffers. Created and used only on the server thread.
+inline void fail_render_requests(const hakoniwa::sensor_adapter::RenderRequest* requests, std::size_t count,
+                                 hakoniwa::sensor_adapter::RenderStatus* statuses, const std::string& reason)
+{
+    for (std::size_t i = 0; i < count; ++i) {
+        statuses[i] = {};
+        statuses[i].error = requests[i].camera_name + ": " + reason;
+    }
+}
+
+inline hakoniwa::sensor_adapter::ImageRendererCapabilities image_renderer_capabilities()
+{
+    namespace sa = hakoniwa::sensor_adapter;
+    return {sa::kRenderRgb | sa::kRenderDepth, false, false};
+}
+
+/// Draws requests into the caller's buffers.
 class IFrameDrawer
 {
 public:
@@ -122,7 +137,7 @@ public:
         {
             std::lock_guard<std::mutex> lock(queue_mutex_);
             if (stopped_) {
-                fail_all(requests, count, statuses, "the render server has stopped");
+                fail_render_requests(requests, count, statuses, "the render server has stopped");
                 return false;
             }
             queue_.push_back(job);
@@ -145,9 +160,9 @@ public:
             for (auto it = queue_.begin(); it != queue_.end(); ++it) {
                 if (*it == job) {
                     queue_.erase(it);
-                    fail_all(requests, count, statuses,
-                             "the render server is not running on the main thread "
-                             "(no request was taken within the wait limit)");
+                    fail_render_requests(requests, count, statuses,
+                                         "the render server is not running on the main thread "
+                                         "(no request was taken within the wait limit)");
                     return false;
                 }
             }
@@ -183,10 +198,10 @@ public:
             try {
                 ok = draw(*job, factory);
             } catch (const std::exception& e) {
-                fail_all(job->requests, job->count, job->statuses,
-                         std::string("rendering failed: ") + e.what());
+                fail_render_requests(job->requests, job->count, job->statuses,
+                                     std::string("rendering failed: ") + e.what());
             } catch (...) {
-                fail_all(job->requests, job->count, job->statuses, "rendering failed");
+                fail_render_requests(job->requests, job->count, job->statuses, "rendering failed");
             }
             {
                 std::lock_guard<std::mutex> lock(job->mutex);
@@ -225,7 +240,7 @@ public:
             pending.swap(queue_);
         }
         for (auto& job : pending) {
-            fail_all(job->requests, job->count, job->statuses, "the render server has stopped");
+            fail_render_requests(job->requests, job->count, job->statuses, "the render server has stopped");
             {
                 std::lock_guard<std::mutex> lock(job->mutex);
                 job->ok = false;
@@ -249,15 +264,6 @@ public:
     }
 
 private:
-    static void fail_all(const hakoniwa::sensor_adapter::RenderRequest* requests, std::size_t count,
-                         hakoniwa::sensor_adapter::RenderStatus* statuses, const std::string& reason)
-    {
-        for (std::size_t i = 0; i < count; ++i) {
-            statuses[i] = {};
-            statuses[i].error = requests[i].camera_name + ": " + reason;
-        }
-    }
-
     // Runs on the server thread, without any lock held.
     bool draw(RenderJob& job, const FrameDrawerFactory& factory)
     {
@@ -265,13 +271,13 @@ private:
         auto found = drawers_.find(key);
         if (found == drawers_.end()) {
             if (!factory) {
-                fail_all(job.requests, job.count, job.statuses, "the render server has no drawer");
+                fail_render_requests(job.requests, job.count, job.statuses, "the render server has no drawer");
                 return false;
             }
             std::string error;
             auto drawer = factory(job.model, job.data, error);
             if (!drawer) {
-                fail_all(job.requests, job.count, job.statuses, error);
+                fail_render_requests(job.requests, job.count, job.statuses, error);
                 return false;
             }
             found = drawers_.emplace(key, std::move(drawer)).first;
@@ -313,11 +319,7 @@ public:
 
     hakoniwa::sensor_adapter::ImageRendererCapabilities capabilities() const override
     {
-        hakoniwa::sensor_adapter::ImageRendererCapabilities value {};
-        value.outputs = hakoniwa::sensor_adapter::kRenderRgb | hakoniwa::sensor_adapter::kRenderDepth;
-        value.lens_distortion = false;
-        value.non_square_pixels = false;
-        return value;
+        return image_renderer_capabilities();
     }
 
 private:

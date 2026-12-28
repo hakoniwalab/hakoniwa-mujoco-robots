@@ -112,6 +112,18 @@ int main()
             sa::RenderRequest r = Request("front", rgb, depth);
             sa::RenderStatus status {};
             Expect(renderer->render(&r, 1, &status) && status.ok, "render: " + status.error);
+#if defined(HAKO_MUJOCO_ROBOTS_ENABLE_OFFSCREEN_RENDERER)
+            auto offscreen = world.createOffscreenImageRenderer();
+            Expect(offscreen != nullptr, "the world creates an offscreen renderer");
+            std::vector<std::uint8_t> offscreen_rgb;
+            std::vector<float> offscreen_depth;
+            auto other = Request("front", offscreen_rgb, offscreen_depth);
+            const bool ok = offscreen->render(&other, 1, &status);
+            Expect(ok && status.ok, "offscreen render: " + status.error);
+            Expect(rgb == offscreen_rgb, "window and offscreen RGB bytes match");
+            Expect(std::memcmp(depth.data(), offscreen_depth.data(), depth.size() * sizeof(float)) == 0,
+                   "window and offscreen depth bytes match");
+#endif
             double worst = 0.0;
             int finite = 0;
             for (std::uint32_t v = 0; v < kH; ++v) {
