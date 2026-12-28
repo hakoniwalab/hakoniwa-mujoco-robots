@@ -1,11 +1,15 @@
 #pragma once
 
+#include "double_click.hpp"
+#include "pick.hpp"
+
 #include <mujoco/mujoco.h>
 
 #include <atomic>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <utility>
 
 struct GLFWwindow;
 
@@ -85,6 +89,24 @@ public:
      */
     void SetIdleCallback(std::function<void()> idle);
     void SetKeyCallback(ViewerKeyCallback key_callback);
+    /**
+     * @brief Pick a point in the last drawn scene on the second left-button release.
+     *
+     * Each click must stay within 5 screen points of its press. The second press
+     * must be within 5 points and 0.4 seconds of the first press, and its release
+     * within 0.4 seconds of the second press. Ctrl or another button cancels
+     * the gesture. A third click starts a new pair.
+     *
+     * The viewer holds the mutex during selection and releases it before calling
+     * the callback on the viewer thread. The point is in world coordinates and
+     * valid for the call. World geometry has body ID 0. A miss makes no call.
+     * Pass an empty callback to disable picking.
+     */
+    void SetPickCallback(ViewerPickCallback pick_callback)
+    {
+        double_click_.Cancel();
+        pick_callback_ = std::move(pick_callback);
+    }
     bool SetFollowBody(const char* body_name);
     void Run();
     void MakeContextCurrent();
@@ -118,6 +140,8 @@ private:
     ViewerPreRenderCallback pre_render_;
     std::function<void()> idle_;
     ViewerKeyCallback key_callback_;
+    ViewerPickCallback pick_callback_;
+    DoubleClick double_click_;
 
     mjvCamera camera_ {};
     mjvCamera free_camera_ {};

@@ -499,6 +499,20 @@ if(HAKO_BUILD_PHYSICS_TESTS)
 
     set(_hako_physics_unit_tests world_model_loader_test)
     set(_hako_physics_unit_test_commands COMMAND $<TARGET_FILE:world_model_loader_test>)
+
+    add_executable(
+        viewer_pick_test
+        ${PROJECT_ROOT_DIR}/tests/physics/unit/viewer_pick_test.cpp
+    )
+    target_compile_features(viewer_pick_test PRIVATE cxx_std_20)
+    hako_configure_target_warnings(viewer_pick_test)
+    target_include_directories(viewer_pick_test PRIVATE ${PROJECT_ROOT_DIR}/include)
+    target_include_directories(viewer_pick_test SYSTEM PRIVATE ${MUJOCO_SOURCE_DIR})
+    target_link_libraries(viewer_pick_test PRIVATE ${LIBMUJOCO})
+    hako_configure_windows_runtime(viewer_pick_test)
+    list(APPEND _hako_physics_unit_tests viewer_pick_test)
+    list(APPEND _hako_physics_unit_test_commands COMMAND $<TARGET_FILE:viewer_pick_test>)
+
     # The ray caster test needs the hakoniwa-sensor-adapter headers.
     if(HAKO_SENSOR_ADAPTER_INCLUDE_DIR)
         add_executable(
