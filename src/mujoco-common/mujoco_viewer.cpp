@@ -341,10 +341,35 @@ void MujocoRenderRuntime::HandleMouseButton(int button, int action, int mods)
     mouse_button_right_ = (button == GLFW_MOUSE_BUTTON_MIDDLE && action == GLFW_PRESS);
     mouse_shift_down_ = (mods & GLFW_MOD_SHIFT) != 0;
     glfwGetCursorPos(window_, &last_x_, &last_y_);
+
+    if (!pick_callback_) {
+        return;
+    }
+    if (button != GLFW_MOUSE_BUTTON_LEFT) {
+        double_click_.Cancel();
+        return;
+    }
+
+    const bool ctrl = (mods & GLFW_MOD_CONTROL) != 0;
+    const double time = glfwGetTime();
+    if (action == GLFW_PRESS) {
+        double_click_.Press(time, last_x_, last_y_, ctrl);
+        return;
+    }
+    if (action == GLFW_RELEASE && double_click_.Release(time, last_x_, last_y_, ctrl)) {
+        int width = 0;
+        int height = 0;
+        glfwGetWindowSize(window_, &width, &height);
+        PickViewerWindowPoint(model_, data_, option_, scene_, mutex_, pick_callback_,
+                              width, height, last_x_, last_y_);
+    }
 }
 
 void MujocoRenderRuntime::HandleMouseMove(double xpos, double ypos)
 {
+    if (pick_callback_) {
+        double_click_.Move(xpos, ypos);
+    }
     if (!mouse_button_left_ && !mouse_button_right_) {
         return;
     }
