@@ -329,6 +329,12 @@ else()
     message(STATUS "MuJoCo disabled: Using simple physics model")
 endif()
 
+option(USE_VIEWER "Enable MuJoCo viewer" ON)
+option(HAKO_BUILD_ROBOT_WINDOW "Build the PDU-driven robot window" OFF)
+if(HAKO_BUILD_ROBOT_WINDOW AND (NOT USE_MUJOCO OR NOT USE_VIEWER))
+    message(FATAL_ERROR "HAKO_BUILD_ROBOT_WINDOW requires USE_MUJOCO and USE_VIEWER")
+endif()
+
 if(HAKO_USE_THIRDPARTY_HAKONIWA)
     set(HAKO_THIRDPARTY_CORE_DIR "${HAKO_THIRDPARTY_DIR}/hakoniwa-core-pro")
     set(HAKO_THIRDPARTY_PDU_ENDPOINT_DIR "${HAKO_THIRDPARTY_DIR}/hakoniwa-pdu-endpoint")
@@ -423,6 +429,12 @@ else()
 
     if(hakoniwa_pdu_endpoint_FOUND)
         if(NOT TARGET hakoniwa_pdu_endpoint::core_callback)
+            if(HAKO_BUILD_ROBOT_WINDOW)
+                # The window consumes PDUs directly. Only the SHM assets need Core.
+                message(STATUS "Building the robot window only (Endpoint without Core callbacks)")
+                add_subdirectory(mujoco-common)
+                return()
+            endif()
             message(FATAL_ERROR
                 "hakoniwa-pdu-endpoint was found, but it was built without the Core callback target required by this repository's SHM assets.\n"
                 "Rebuild/install Endpoint with features.hakoniwa_core=true.\n"
@@ -441,7 +453,6 @@ else()
     endif()
 endif()
 
-option(USE_VIEWER "Enable MuJoCo viewer" ON)
 MESSAGE(STATUS "USE_VIEWER=${USE_VIEWER}")
 if(USE_VIEWER)
     MESSAGE(STATUS "MuJoCo viewer enabled")
@@ -472,6 +483,10 @@ else()
     hako_configure_target_warnings(mujoco-common)
 endif()
 
+
+if(HAKO_BUILD_ROBOT_WINDOW)
+    add_subdirectory(mujoco-common)
+endif()
 
 add_subdirectory(sensors)
 

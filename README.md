@@ -638,6 +638,28 @@ See [examples/README.md](examples/README.md) for the current example index.
 
 ---
 
+### PDU-driven window
+
+Configure `src` with `-DHAKO_BUILD_ROBOT_WINDOW=ON` and build the
+`hakoniwa-robot-window` target. Set `HAKONIWA_PDU_TYPES_DIR` to the directory
+containing the generated `sensor_msgs` headers if they are outside the Core
+prefix. With a standalone Endpoint package the build includes only the window.
+
+Run `hakoniwa-robot-window window.json` with a MuJoCo model and a receiver
+endpoint using a latest-value cache. Both paths are relative to `window.json`.
+Each map pairs a name in the PDU with a joint in the model. Use hinge or slide
+joints for `joint_states` and free joints for `body_poses`. Use an empty array
+for an unused group.
+
+```json
+{
+  "model": "model.xml",
+  "endpoint": "receiver.json",
+  "joint_states": [{"robot": "r", "pdu": "joints", "joints": {"wheel": "left_hinge"}}],
+  "body_poses": [{"robot": "r", "pdu": "pose", "bodies": {"base": "base_free"}}]
+}
+```
+
 ## TurtleBot3 2D LiDAR
 
 The TurtleBot3 Burger sample includes a MuJoCo-based 2D LiDAR implementation.
